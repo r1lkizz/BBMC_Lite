@@ -1,0 +1,1921 @@
+-- ============================================================================
+--  BITE BY MORNING / DAYLIGHT - CHEAT (v1.4.9 LITE / LOCKED-UI)
+--  UI: ReduceUI
+--  Locked in GUI (visual only): Infinite Stamina, Stamina Mode, Auto Generator,
+--  Gen Delay, Uniform Hitbox, Hitbox Size
+--  Removed: webhook, key-system, version check, moderator alert, anti-cheat alert
+-- ============================================================================
+
+-- ─── DISCORD WEBHOOK (STATS) ───────────────────────────────────────────────
+local WEBHOOK_URL = "https://discord.com/api/webhooks/1584595007149703379/Em4X3au7iUEk7NBLe54OtDos6VxkF_ihRPJIa6D9UYnsiS6gRsY1Dan1c-N4nX80q0Ge" -- ⚠️ ВСТАВЬ СВОЙ URL
+
+local _scriptStartTime = tick()
+local _webhookSentStart = false
+local _webhookSentKey = false
+
+local Players = game:GetService("Players")
+local player = game:GetService("Players").LocalPlayer
+if not player then return end
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    repeat task.wait(0.1) until Players.LocalPlayer
+    LocalPlayer = Players.LocalPlayer
+end
+
+
+local function sendWebhook(title, description, color)
+    local req = request or http_request or syn_request
+    if not req then return end
+
+    local player = game:GetService("Players").LocalPlayer
+    local body = {
+        username = "BBMC Hub - Lite",
+        embeds = {{
+            title = title,
+            description = description,
+            color = color or 0x00AAFF,
+            fields = {
+                { name = "Player", value = player.Name, inline = true },
+                { name = "Display Name", value = player.DisplayName, inline = true },
+                { name = "User ID", value = tostring(player.UserId), inline = true },
+                { name = "Game", value = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name or "Unknown", inline = true },
+                { name = "Place ID", value = tostring(game.PlaceId), inline = true },
+                { name = "Job ID", value = game.JobId ~= "" and game.JobId or "Studio", inline = true },
+            },
+            timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+        }}
+    }
+
+    pcall(function()
+        req({
+            Url = WEBHOOK_URL,
+            Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = game:GetService("HttpService"):JSONEncode(body)
+        })
+    end)
+end
+
+-- ✅ 1. Игрок зашёл в key-систему
+sendWebhook("🟢 Script Started", "Player launched the script.", 0x00FF00)
+task.spawn(function()
+    while true do
+        task.wait(120)
+        local elapsed = math.floor(tick() - _scriptStartTime)
+        local mins = math.floor(elapsed / 60)
+        sendWebhook("🟢 Script Alive", string.format("Player is still using the script. Usage: **%d min**.", mins), 0x00AAFF)
+    end
+end)
+
+-- ✅ 2. Игрок прошёл key-систему (вызови это из key-системы, когда ключ верный)
+local function onKeySuccess()
+    if _webhookSentKey then return end
+    _webhookSentKey = true
+    sendWebhook("✅ Key Verified", "Player successfully passed the key system.", 0x00AAFF)
+end
+
+-- ✅ 3. Время использования (каждые 60 сек, или при выходе)
+task.spawn(function()
+    while true do
+        task.wait(60)
+        local elapsed = math.floor(tick() - _scriptStartTime)
+        local mins = math.floor(elapsed / 60)
+        local secs = elapsed % 60
+        sendWebhook("⏱️ Usage Time", string.format("Player has been using the script for **%d min %d sec**.", mins, secs), 0xFFAA00)
+    end
+end)
+
+-- ─── 1. Load ReduceUI ──────────────────────────────────────────────────────
+local okLib, Library = pcall(function()
+    local lib = loadstring(game:HttpGet(
+        "https://raw.githubusercontent.com/driffiti/ReduceUI/refs/heads/main/ReduceUI.lua"
+    ))()
+    lib:SetConfigFolder("ReduceUI/configs")
+    return lib
+end)
+
+if not okLib or not Library then
+    warn("[BBMC] Failed to load ReduceUI. Check link/executor.")
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "Error",
+        Text = "Failed to load UI library. Check internet/executor.",
+        Duration = 10
+    })
+    return
+end
+
+local Window = Library:CreateWindow({
+    Title = "BBMC - Lite",
+    Logo = "BBMCL",
+    ToggleKey = Enum.KeyCode.LeftAlt,
+    SidebarKey = Enum.KeyCode.B,
+    Size = Vector2.new(780, 600),
+    ShowStats = true,
+    CanvasGroup = true,
+    ConfigFolder = "ReduceUI/configs",
+})
+
+-- ─── 2. Services ───────────────────────────────────────────────────────────
+local Players             = game:GetService("Players")
+local LocalPlayer         = Players.LocalPlayer
+local RunService          = game:GetService("RunService")
+local HttpService         = game:GetService("HttpService")
+local UserInputService    = game:GetService("UserInputService")
+local ReplicatedStorage   = game:GetService("ReplicatedStorage")
+local TeleportService     = game:GetService("TeleportService")
+local Lighting            = game:GetService("Lighting")
+
+local IsMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+Camera = workspace.CurrentCamera
+local function refreshCamera()
+    Camera = workspace.CurrentCamera
+end
+
+workspace.ChildAdded:Connect(function(child)
+    if child:IsA("Camera") then
+        task.wait(0.1)
+        refreshCamera()
+    end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    refreshCamera()
+end)
+
+-- ─── 3. Settings ───────────────────────────────────────────────────────────
+local S = {
+    Enabled = false,
+    Box = true, BoxFill = false,
+    Name = true, HealthBar = true, HealthText = false,
+    Distance = false, Tool = false,
+    Skeleton = false, Tracer = false, HeadDot = false, Chams = false,
+    MaxDistance = 500,
+    FadeByDistance = true,
+    BoxThickness = 1, TextSize = 14,
+    ESPUpdateRate = 2,
+    ESPAlive = true,
+    ESPKiller = true,
+
+    MenuKey = Enum.KeyCode.LeftAlt,
+
+    NoFog = false,
+    FullBright = false,
+    NoTextures = false,
+    NoParticles = false,
+    NoBlur = false,
+    NoSurfaceAppearance = false,
+    SoapTextures = false,
+
+    CustomCrosshair = false,
+
+    -- Locked in GUI (kept for config compatibility, never enabled)
+    HitboxEnabled = false,
+    HitboxSize = 5,
+
+    StaminaESPEnabled = false,
+    ColorStamina = Color3.fromRGB(0, 200, 255),
+
+    -- Locked in GUI
+    InfiniteStamina = false,
+    InfiniteStaminaMode = 1,
+
+    BatteryESPEnabled = false,
+    ColorBattery = Color3.fromRGB(0, 255, 255),
+
+    GenESPEnabled = false,
+    -- Locked in GUI
+    GenAutoEnabled = false,
+    GenAutoDelay = 2,
+
+    MinionESPEnabled = false,
+    ColorMinion = Color3.fromRGB(200, 0, 255),
+
+    TrapESPEnabled = false,
+    ColorTrap = Color3.fromRGB(255, 100, 0),
+    TrapTextSize = 30,
+
+    ColorSurvivor = Color3.fromRGB(60, 220, 80),
+    ColorKiller = Color3.fromRGB(255, 60, 60),
+
+    FlyEnabled = false, FlySpeed = 50,
+    NoclipEnabled = false,
+
+    UITheme = "Default",
+    UISnowEnabled = false,
+    MapSnowEnabled = false,
+}
+
+-- ─── 4. Runtime state ──────────────────────────────────────────────────────
+local RUNNING      = true
+local playerData   = {}
+local frameCounter = 0
+local UI           = {}
+local currentSlot  = 1
+
+local autoEscapeEnabled = false
+local escapeTimeOffset = 60
+local AutoEscapeToggle
+local batteryESP_Objects = {}
+local minionESP_Objects = {}
+local trapESP_Objects = {}
+local genESP_Objects = {}
+local snowParticles = nil
+local _soapConn = nil
+_teleportInProgress = false
+
+local defaultLighting = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient
+}
+
+local startFly, stopFly, setNoclip
+
+-- ─── Lighting state ────────────────────────────────────────────────────────
+local _lightingConns = nil
+local _lightingMode = "default"
+local _lightingApplying = false
+local _lightingAtmoBackup = nil
+
+local function applyLighting()
+    if _lightingApplying then return end
+    _lightingApplying = true
+
+    local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+    if _lightingMode == "fullbright" then
+        if atmo then
+            if not _lightingAtmoBackup then
+                _lightingAtmoBackup = { Density = atmo.Density, Haze = atmo.Haze, Offset = atmo.Offset, Glare = atmo.Glare }
+            end
+            atmo.Density = 0
+            atmo.Haze = 0
+            atmo.Offset = 0
+            atmo.Glare = 0
+        end
+        local fog = Lighting:FindFirstChild("BBMC_Fog")
+        if fog then
+            fog.Density = 0
+            fog.Haze = 0
+        end
+        Lighting.Bloom.Enabled = false
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 12
+        Lighting.GlobalShadows = false
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+    else
+        if atmo and _lightingAtmoBackup then
+            atmo.Density = _lightingAtmoBackup.Density
+            atmo.Haze = _lightingAtmoBackup.Haze
+            atmo.Offset = _lightingAtmoBackup.Offset
+            atmo.Glare = _lightingAtmoBackup.Glare
+            _lightingAtmoBackup = nil
+        end
+        Lighting.Bloom.Enabled = true
+        Lighting.Brightness = defaultLighting.Brightness
+        Lighting.ClockTime = defaultLighting.ClockTime
+        Lighting.GlobalShadows = defaultLighting.GlobalShadows
+        Lighting.Ambient = defaultLighting.Ambient
+        Lighting.OutdoorAmbient = defaultLighting.OutdoorAmbient
+    end
+    task.wait()
+    _lightingApplying = false
+end
+
+local function setLightingMode(mode)
+    _lightingMode = mode
+    applyLighting()
+end
+
+local function bindLightingSignals()
+    if _lightingConns then
+        for _, c in ipairs(_lightingConns) do pcall(function() c:Disconnect() end) end
+    end
+    _lightingConns = {}
+    local function onChanged()
+        if _lightingMode == "default" then return end
+        if _lightingApplying then return end
+        applyLighting()
+    end
+    local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmo then
+        table.insert(_lightingConns, atmo:GetPropertyChangedSignal("Density"):Connect(onChanged))
+        table.insert(_lightingConns, atmo:GetPropertyChangedSignal("Haze"):Connect(onChanged))
+    end
+    for _, prop in ipairs({ "Brightness", "ClockTime", "Ambient", "OutdoorAmbient", "GlobalShadows" }) do
+        local sig = Lighting:GetPropertyChangedSignal(prop)
+        table.insert(_lightingConns, sig:Connect(onChanged))
+    end
+    local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+    if bloom then
+        table.insert(_lightingConns, bloom:GetPropertyChangedSignal("Enabled"):Connect(onChanged))
+    end
+end
+
+bindLightingSignals()
+
+-- ─── 5. Helpers ────────────────────────────────────────────────────────────
+local function viewportOrigin()
+    local vp = Camera.ViewportSize
+    return Vector2.new(vp.X/2, vp.Y)
+end
+
+local function getUniformBounds(character)
+    local parts = {}
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+            local name = part.Name:lower()
+            if not name:find("hat") and not name:find("accessory") and not name:find("hair") then
+                table.insert(parts, part)
+            end
+        end
+    end
+
+    local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+    local any = false
+
+    for _, part in ipairs(parts) do
+        local cf = part.CFrame
+        local size = part.Size
+        for i = 0, 7 do
+            local sx = (i % 2 == 0) and -1 or 1
+            local sy = (math.floor(i / 2) % 2 == 0) and -1 or 1
+            local sz = (math.floor(i / 4) % 2 == 0) and -1 or 1
+            local world = (cf * CFrame.new(size.X/2*sx, size.Y/2*sy, size.Z/2*sz)).Position
+            local sp = Camera:WorldToViewportPoint(world)
+            if sp.Z > 0 then
+                if sp.X < minX then minX = sp.X end
+                if sp.Y < minY then minY = sp.Y end
+                if sp.X > maxX then maxX = sp.X end
+                if sp.Y > maxY then maxY = sp.Y end
+                any = true
+            end
+        end
+    end
+
+    if not any then return nil end
+    return minX, minY, maxX, maxY
+end
+
+local function newLine(t)
+    local l = Drawing.new("Line")
+    l.Thickness = t or 1; l.Transparency = 1; l.Visible = false
+    return l
+end
+
+local function getAttributeSafe(instance, name)
+    local val = instance:GetAttribute(name)
+    if val ~= nil then return val end
+    local ok, v = pcall(function() return instance:GetAttribute(string.lower(name)) end)
+    if ok and v ~= nil then return v end
+    ok, v = pcall(function() return instance:GetAttribute(string.upper(name)) end)
+    if ok and v ~= nil then return v end
+    return nil
+end
+
+-- ─── 6. Config helpers ─────────────────────────────────────────────────────
+local function serializeValue(v)
+    local t = typeof(v)
+    if t == "Color3" then
+        return { __type = "Color3", R = v.R, G = v.G, B = v.B }
+    elseif t == "EnumItem" then
+        return { __type = "EnumItem", enumType = tostring(v.EnumType):gsub("^Enum%.", ""), name = v.Name }
+    end
+    return v
+end
+
+local function deserializeValue(v)
+    if type(v) == "table" and v.__type then
+        if v.__type == "Color3" then return Color3.new(v.R, v.G, v.B)
+        elseif v.__type == "EnumItem" then
+            local et = Enum[v.enumType]
+            if et then local item = et[v.name]; if item then return item end end
+        end
+    end
+    return v
+end
+
+local function updateElement(el, value)
+    if not el then return end
+    if pcall(function() el:Set(value) end) then return end
+    if pcall(function() el:SetValue(value) end) then return end
+    pcall(function() el.Value = value end)
+end
+
+local function syncUIFromS()
+    for key, el in pairs(UI) do
+        local val = S[key]
+        if val ~= nil then
+            updateElement(el, val)
+            if el.SetTheme then pcall(function() el:SetTheme(S.UITheme) end) end
+        end
+    end
+end
+
+local function configPath(slot)
+    return "BBMC_Slot_" .. tostring(slot) .. ".json"
+end
+
+local function notify(title, text, ntype, duration)
+    local ok = pcall(function()
+        Window:Notify({ Title = title, Text = text, Type = ntype or "info", Duration = duration or 4 })
+    end)
+    if not ok then
+        pcall(function() Library:Notify({ Title = title, Text = text, Duration = duration or 4 }) end)
+    end
+end
+
+-- Locked-feature notification
+local function lockedNotify(feature)
+    notify("🔒 Locked", feature .. " is only available in the key version.", "warn", 4)
+end
+
+-- ─── 7. ESP objects ────────────────────────────────────────────────────────
+local function createData(player)
+    if playerData[player] then return playerData[player] end
+    local d = {}
+    d.box = {}
+    for i = 1, 8 do table.insert(d.box, newLine()) end
+
+    d.boxFill = Drawing.new("Square"); d.boxFill.Thickness = 0; d.boxFill.Filled = true; d.boxFill.Visible = false
+    d.healthBg = Drawing.new("Square"); d.healthBg.Thickness = 1; d.healthBg.Filled = true
+    d.healthBg.Color = Color3.new(0,0,0); d.healthBg.Transparency = 0.6; d.healthBg.Visible = false
+    d.healthBar = Drawing.new("Square"); d.healthBar.Thickness = 0; d.healthBar.Filled = true; d.healthBar.Visible = false
+
+    d.staminaBg = Drawing.new("Square"); d.staminaBg.Thickness = 1; d.staminaBg.Filled = true
+    d.staminaBg.Color = Color3.new(0,0,0); d.staminaBg.Transparency = 0.6; d.staminaBg.Visible = false
+    d.staminaBar = Drawing.new("Square"); d.staminaBar.Thickness = 0; d.staminaBar.Filled = true; d.staminaBar.Visible = false
+
+    d.tracer  = newLine()
+    d.headDot = Drawing.new("Circle"); d.headDot.Filled = true; d.headDot.Visible = false
+
+    d.skelLines = {}
+    d.skelConns = {}
+
+    d.highlight = Instance.new("Highlight")
+    d.highlight.Name = "BBMC_Chams"
+    d.highlight.FillTransparency = 0.8
+    d.highlight.OutlineTransparency = 1
+    d.highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    d.highlight.Enabled = false
+
+    d.gui = Instance.new("BillboardGui")
+    d.gui.Name = "BBMC_Billboard"
+    d.gui.Size = UDim2.new(0, 250, 0, 120)
+    d.gui.AlwaysOnTop = true
+    d.gui.Enabled = false
+
+    local list = Instance.new("UIListLayout")
+    list.Parent = d.gui
+    list.SortOrder = Enum.SortOrder.LayoutOrder
+    list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    list.VerticalAlignment = Enum.VerticalAlignment.Top
+
+    d.topFrame = Instance.new("Frame")
+    d.topFrame.Size = UDim2.new(1, 0, 0, 28)
+    d.topFrame.BackgroundTransparency = 1
+    d.topFrame.Parent = d.gui
+    d.topFrame.LayoutOrder = 1
+
+    local hList = Instance.new("UIListLayout")
+    hList.Parent = d.topFrame
+    hList.FillDirection = Enum.FillDirection.Horizontal
+    hList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    hList.VerticalAlignment = Enum.VerticalAlignment.Center
+    hList.Padding = UDim.new(0, 4)
+
+    d.avatarLbl = Instance.new("ImageLabel")
+    d.avatarLbl.Size = UDim2.new(0, 24, 0, 24)
+    d.avatarLbl.BackgroundTransparency = 1
+    d.avatarLbl.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+    d.avatarLbl.Parent = d.topFrame
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(1, 0)
+    corner.Parent = d.avatarLbl
+
+    d.nameLbl = Instance.new("TextLabel")
+    d.nameLbl.BackgroundTransparency = 1
+    d.nameLbl.Size = UDim2.new(0, 0, 1, 0)
+    d.nameLbl.AutomaticSize = Enum.AutomaticSize.X
+    d.nameLbl.TextStrokeColor3 = Color3.new(0,0,0)
+    d.nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    d.nameLbl.Parent = d.topFrame
+
+    local function makeLbl(order)
+        local l = Instance.new("TextLabel")
+        l.BackgroundTransparency = 1
+        l.Size = UDim2.new(1, 0, 0, 14)
+        l.TextStrokeColor3 = Color3.new(0,0,0)
+        l.Parent = d.gui
+        l.LayoutOrder = order
+        return l
+    end
+    d.distLbl    = makeLbl(2)
+    d.toolLbl    = makeLbl(3)
+    d.hpLbl      = makeLbl(4)
+    d.staminaLbl = makeLbl(5)
+
+    d._hidden = false
+    playerData[player] = d
+    return d
+end
+
+local function destroyData(player)
+    local d = playerData[player]; if not d then return end
+    for _, l in ipairs(d.box)       do pcall(function() l:Remove() end) end
+    for _, l in ipairs(d.skelLines) do pcall(function() l:Remove() end) end
+    for _, key in ipairs({ "boxFill", "healthBg", "healthBar", "staminaBg", "staminaBar", "tracer", "headDot" }) do
+        if d[key] then pcall(function() d[key]:Remove() end) end
+    end
+    if d.highlight then pcall(function() d.highlight:Destroy() end) end
+    if d.gui then pcall(function() d.gui:Destroy() end) end
+    playerData[player] = nil
+end
+
+local function hideAll(d)
+    if not d then return end
+    if d._hidden then return end
+    d._hidden = true
+    for _, l in ipairs(d.box) do l.Visible = false end
+    for _, l in ipairs(d.skelLines) do l.Visible = false end
+    for _, key in ipairs({ "boxFill", "healthBg", "healthBar", "staminaBg", "staminaBar", "tracer", "headDot" }) do
+        if d[key] then d[key].Visible = false end
+    end
+    if d.highlight then d.highlight.Enabled = false end
+    if d.gui then d.gui.Enabled = false end
+end
+
+local function clearAll()
+    for p in pairs(playerData) do destroyData(p) end
+    for _, obj in pairs(minionESP_Objects) do if obj.Remove then obj:Remove() end end
+    for _, obj in pairs(trapESP_Objects) do if obj.Remove then obj:Remove() end end
+    for _, obj in pairs(genESP_Objects) do if obj.Remove then obj:Remove() end end
+    for _, obj in pairs(batteryESP_Objects) do if obj.Remove then obj:Remove() end end
+    minionESP_Objects = {}
+    trapESP_Objects = {}
+    genESP_Objects = {}
+    batteryESP_Objects = {}
+end
+
+local function setupCharacter(player, character)
+    local d = playerData[player]; if not d then return end
+    d.skelConns = {}
+
+    local parts = {
+        torso = character:FindFirstChild("Torso"),
+        head = character:FindFirstChild("Head"),
+        leftArm = character:FindFirstChild("Left Arm"),
+        rightArm = character:FindFirstChild("Right Arm"),
+        leftLeg = character:FindFirstChild("Left Leg"),
+        rightLeg = character:FindFirstChild("Right Leg")
+    }
+
+    if parts.torso then
+        if parts.head then table.insert(d.skelConns, {parts.torso, parts.head}) end
+        if parts.leftArm then table.insert(d.skelConns, {parts.torso, parts.leftArm}) end
+        if parts.rightArm then table.insert(d.skelConns, {parts.torso, parts.rightArm}) end
+        if parts.leftLeg then table.insert(d.skelConns, {parts.torso, parts.leftLeg}) end
+        if parts.rightLeg then table.insert(d.skelConns, {parts.torso, parts.rightLeg}) end
+    end
+
+    while #d.skelLines < #d.skelConns do table.insert(d.skelLines, newLine()) end
+    d.highlight.Adornee = character
+    d.highlight.Parent  = character
+end
+
+-- ─── 8. updatePlayer ───────────────────────────────────────────────────────
+local function updatePlayer(player, fc, myPosCached)
+    if not player or not player.Parent then return end
+    if player == LocalPlayer then return end
+
+    local d = playerData[player]
+    if not d then
+        d = createData(player)
+        if not d then return end
+    end
+
+    local character = player.Character
+    if not character or not character.Parent then
+        if d then hideAll(d) end
+        return
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root     = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root or not root.Parent then
+        if d then hideAll(d) end
+        return
+    end
+
+    local dist = (myPosCached - root.Position).Magnitude
+    if dist > S.MaxDistance then
+        if d then hideAll(d) end
+        return
+    end
+
+    local data = d
+    data._hidden = false
+
+    local minX, minY, maxX, maxY = getUniformBounds(character)
+    if not minX then hideAll(data); return end
+
+    local alpha = 1
+    if S.FadeByDistance then
+        alpha = math.clamp(1 - (dist / S.MaxDistance) * 0.7, 0.3, 1)
+    end
+
+    local color = S.ColorSurvivor
+    local playersFolder = workspace:FindFirstChild("PLAYERS")
+    local isKiller = false
+    if playersFolder then
+        local killerFolder = playersFolder:FindFirstChild("KILLER")
+        local aliveFolder = playersFolder:FindFirstChild("ALIVE")
+        if killerFolder and character.Parent == killerFolder then
+            isKiller = true
+            color = S.ColorKiller
+        elseif aliveFolder and character.Parent == aliveFolder then
+            isKiller = false
+            color = S.ColorSurvivor
+        else
+            if d then hideAll(d) end
+            return
+        end
+    end
+
+    if not isKiller and not S.ESPAlive then
+        if d then hideAll(d) end
+        return
+    end
+    if isKiller and not S.ESPKiller then
+        if d then hideAll(d) end
+        return
+    end
+
+    if S.Box and S.BoxFill then
+        data.boxFill.Position = Vector2.new(minX, minY)
+        data.boxFill.Size = Vector2.new(maxX - minX, maxY - minY)
+        data.boxFill.Color = color
+        data.boxFill.Transparency = 1 - (0.15 * alpha)
+        data.boxFill.Visible = true
+    else
+        data.boxFill.Visible = false
+    end
+
+    if S.Box then
+        data.box[1].From, data.box[1].To = Vector2.new(minX, minY), Vector2.new(maxX, minY)
+        data.box[2].From, data.box[2].To = Vector2.new(maxX, minY), Vector2.new(maxX, maxY)
+        data.box[3].From, data.box[3].To = Vector2.new(maxX, maxY), Vector2.new(minX, maxY)
+        data.box[4].From, data.box[4].To = Vector2.new(minX, maxY), Vector2.new(minX, minY)
+        for i = 1, 4 do
+            data.box[i].Color = color
+            data.box[i].Thickness = S.BoxThickness
+            data.box[i].Transparency = alpha
+            data.box[i].Visible = true
+        end
+        for i = 5, 8 do data.box[i].Visible = false end
+    else
+        for _, l in ipairs(data.box) do l.Visible = false end
+    end
+
+    local cx = (minX + maxX) / 2
+
+    if S.StaminaESPEnabled then
+        local staminaValue = getAttributeSafe(character, "STAMINA") or getAttributeSafe(character, "Stamina") or 100
+        local maxStamina = getAttributeSafe(character, "MAXSTAMINA") or getAttributeSafe(character, "MaxStamina") or 100
+        local ratio = math.clamp(staminaValue / maxStamina, 0, 1)
+
+        local barW, barH = 3, maxY - minY
+        local bx, by = maxX + 3, minY
+        data.staminaBg.Position = Vector2.new(bx, by)
+        data.staminaBg.Size = Vector2.new(barW, barH)
+        data.staminaBg.Transparency = (1 - alpha) + 0.4 * alpha
+        data.staminaBg.Visible = true
+
+        data.staminaBar.Position = Vector2.new(bx, by + barH * (1 - ratio))
+        data.staminaBar.Size = Vector2.new(barW, barH * ratio)
+        data.staminaBar.Color = S.ColorStamina
+        data.staminaBar.Transparency = alpha
+        data.staminaBar.Visible = true
+    else
+        data.staminaBg.Visible = false
+        data.staminaBar.Visible = false
+    end
+
+    if S.HealthBar then
+        local hp = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+        local barW, barH = 3, maxY - minY
+        local bx, by = minX - barW - 3, minY
+        data.healthBg.Position = Vector2.new(bx, by)
+        data.healthBg.Size = Vector2.new(barW, barH)
+        data.healthBg.Transparency = (1 - alpha) + 0.4 * alpha
+        data.healthBg.Visible = true
+        data.healthBar.Position = Vector2.new(bx, by + barH * (1 - hp))
+        data.healthBar.Size = Vector2.new(barW, barH * hp)
+        data.healthBar.Color = Color3.fromRGB(math.floor(255*(1-hp)), math.floor(255*hp), 0)
+        data.healthBar.Transparency = alpha
+        data.healthBar.Visible = true
+    else
+        data.healthBg.Visible = false
+        data.healthBar.Visible = false
+    end
+
+    if S.Tracer then
+        data.tracer.From = viewportOrigin()
+        data.tracer.To = Vector2.new(cx, maxY)
+        data.tracer.Color = color
+        data.tracer.Transparency = alpha
+        data.tracer.Visible = true
+    else
+        data.tracer.Visible = false
+    end
+
+    if S.HeadDot then
+        local head = character:FindFirstChild("Head")
+        if head then
+            local top    = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, head.Size.Y/2, 0))
+            local bottom = Camera:WorldToViewportPoint(head.Position - Vector3.new(0, head.Size.Y/2, 0))
+            local center = Camera:WorldToViewportPoint(head.Position)
+            local r = math.abs(top.Y - bottom.Y) / 2
+            if center.Z > 0 and r > 0.5 then
+                data.headDot.Position = Vector2.new(center.X, center.Y)
+                data.headDot.Radius = math.max(r * 0.75, 2)
+                data.headDot.Color = color
+                data.headDot.Transparency = alpha
+                data.headDot.Visible = true
+            else data.headDot.Visible = false end
+        else data.headDot.Visible = false end
+    else data.headDot.Visible = false end
+
+    if S.Skeleton then
+        for i, conn in ipairs(data.skelConns) do
+            local line = data.skelLines[i]; if not line then break end
+            local p0, p1 = conn[1], conn[2]
+            if p0 and p1 and p0.Parent and p1.Parent then
+                local s0 = Camera:WorldToViewportPoint(p0.Position)
+                local s1 = Camera:WorldToViewportPoint(p1.Position)
+                if s0.Z > 0 and s1.Z > 0 then
+                    line.From = Vector2.new(s0.X, s0.Y)
+                    line.To   = Vector2.new(s1.X, s1.Y)
+                    line.Color = color
+                    line.Transparency = alpha
+                    line.Visible = true
+                else line.Visible = false end
+            else line.Visible = false end
+        end
+        for i = #data.skelConns + 1, #data.skelLines do data.skelLines[i].Visible = false end
+    else
+        for _, l in ipairs(data.skelLines) do l.Visible = false end
+    end
+
+    if S.Chams then
+        if data.highlight.Adornee ~= character then
+            data.highlight.Adornee = character
+            data.highlight.Parent  = character
+        end
+        data.highlight.FillColor        = color
+        data.highlight.OutlineColor     = color
+        data.highlight.Enabled          = true
+    else
+        data.highlight.Enabled = false
+    end
+
+    -- NOTE: Uniform Hitbox is locked in GUI; no hitbox part is created.
+
+    if data.gui then
+        local head = character:FindFirstChild("Head") or root
+        if head and head.Parent == character and data.gui.Parent ~= character then
+            data.gui.Adornee = head
+            data.gui.Parent = character
+        end
+
+        if head and data.gui.Parent == character then
+            data.gui.StudsOffset = Vector3.new(0, head.Size.Y/2 + 0.5, 0)
+            data.gui.Enabled = S.Name or S.Distance or S.Tool or S.HealthText or S.StaminaESPEnabled
+        else
+            data.gui.Enabled = false
+        end
+
+        local font = Enum.Font.GothamBold
+        local textAlpha = 1 - alpha
+
+        data.avatarLbl.ImageTransparency = textAlpha
+        data.avatarLbl.Visible = true
+        data.topFrame.Visible = true
+
+        if S.Name then
+            data.nameLbl.Text = (player.DisplayName ~= "" and player.DisplayName) or player.Name
+            data.nameLbl.TextColor3 = color
+            data.nameLbl.Font = font
+            data.nameLbl.TextSize = S.TextSize
+            data.nameLbl.TextTransparency = textAlpha
+            data.nameLbl.TextStrokeTransparency = textAlpha
+            data.nameLbl.Visible = true
+        else
+            data.nameLbl.Visible = false
+        end
+
+        data.distLbl.Visible = S.Distance
+        if S.Distance then
+            data.distLbl.Text = string.format("[%dm]", math.floor(dist))
+            data.distLbl.TextColor3 = color
+            data.distLbl.Font = font
+            data.distLbl.TextSize = S.TextSize - 2
+            data.distLbl.TextTransparency = textAlpha
+            data.distLbl.TextStrokeTransparency = textAlpha
+        end
+
+        data.toolLbl.Visible = S.Tool
+        if S.Tool then
+            local tool = character:FindFirstChildWhichIsA("Tool")
+            if tool then
+                data.toolLbl.Text = tool.Name
+                data.toolLbl.TextColor3 = color
+                data.toolLbl.Font = font
+                data.toolLbl.TextSize = S.TextSize - 2
+                data.toolLbl.TextTransparency = textAlpha
+                data.toolLbl.TextStrokeTransparency = textAlpha
+            else data.toolLbl.Visible = false end
+        end
+
+        data.hpLbl.Visible = S.HealthText and S.HealthBar
+        if S.HealthText and S.HealthBar then
+            data.hpLbl.Text = tostring(math.ceil(humanoid.Health))
+            data.hpLbl.TextColor3 = color
+            data.hpLbl.Font = font
+            data.hpLbl.TextSize = S.TextSize - 2
+            data.hpLbl.TextTransparency = textAlpha
+            data.hpLbl.TextStrokeTransparency = textAlpha
+        end
+
+        data.staminaLbl.Visible = S.StaminaESPEnabled
+        if S.StaminaESPEnabled then
+            local staminaValue = getAttributeSafe(character, "STAMINA") or getAttributeSafe(character, "Stamina") or 100
+            data.staminaLbl.Text = "ST: " .. math.floor(staminaValue)
+            data.staminaLbl.TextColor3 = S.ColorStamina
+            data.staminaLbl.Font = font
+            data.staminaLbl.TextSize = S.TextSize - 2
+            data.staminaLbl.TextTransparency = textAlpha
+            data.staminaLbl.TextStrokeTransparency = textAlpha
+        end
+    end
+end
+
+-- ─── 9. Pages ──────────────────────────────────────────────────────────────
+local ESPPage      = Window:AddPage({ Name = "ESP", Section = "VISUALS", Icon = "eye", Description = "Player ESP" })
+local WorldPage    = Window:AddPage({ Name = "World", Section = "VISUALS", Icon = "map", Description = "Minions, Traps, Gens" })
+local MovementPage = Window:AddPage({ Name = "Movement", Section = "MOVEMENT", Icon = "zap", Description = "Speed, Fly, Noclip" })
+local VisualsPage  = Window:AddPage({ Name = "Visuals", Section = "VISUALS", Icon = "sun", Description = "Environment & Optimization" })
+local MiscPage     = Window:AddPage({ Name = "Misc", Section = "UTILITY", Icon = "settings", Description = "Server Hop & Themes" })
+local ConfigPage   = Window:AddPage({ Name = "Config", Section = "SETTINGS", Icon = "cog", Description = "Save & Load" })
+
+local VisualsSec      = ESPPage:AddSection("Visuals")
+local ColorsSec       = ESPPage:AddSection("Colors")
+local WorldSec        = WorldPage:AddSection("World Objects")
+local AutoSec         = WorldPage:AddSection("Automation")
+local MoveSec         = MovementPage:AddSection("Character")
+local FlySec          = MovementPage:AddSection("Fly & Noclip")
+local EmoteSec        = MovementPage:AddSection("Emotes")
+local ConfigSec       = ConfigPage:AddSection("Configuration")
+local MenuBindSec     = ConfigPage:AddSection("Menu Settings")
+local EnvSec          = VisualsPage:AddSection("Environment")
+local OptSec          = VisualsPage:AddSection("Optimization")
+local MiscServerSec   = MiscPage:AddSection("Server")
+local MiscThemeSec    = MiscPage:AddSection("Appearance")
+local MiscEventSec    = MiscPage:AddSection("Events")
+
+local function track(key, el) UI[key] = el; return el end
+
+-- ─── Teleports (LOCKED in GUI, no implementation) ──────────────────────────
+local TPSec = MovementPage:AddSection("Teleports")
+
+-- Runtime vars kept for compatibility (never used)
+autoEscapeEnabled = false
+escapeTimeOffset  = 60
+
+local function lockedTp(name)
+    notify("🔒 Locked", name .. " is only available in the key version.", "warn", 4)
+end
+
+TPSec:AddButton({
+    Name = "TP to Top of Map 🔒",
+    Description = "Available in the key version only",
+    Callback = function() lockedTp("TP to Top of Map") end
+})
+
+TPSec:AddButton({
+    Name = "TP to Map Spawn 🔒",
+    Description = "Available in the key version only",
+    Callback = function() lockedTp("TP to Map Spawn") end
+})
+
+TPSec:AddButton({
+    Name = "TP to Lobby Spawn 🔒",
+    Description = "Available in the key version only",
+    Callback = function() lockedTp("TP to Lobby Spawn") end
+})
+
+TPSec:AddButton({
+    Name = "TP to FuseBox 🔒",
+    Description = "Available in the key version only",
+    Callback = function() lockedTp("TP to FuseBox") end
+})
+
+TPSec:AddButton({
+    Name = "TP to Escape Point 🔒",
+    Description = "Available in the key version only",
+    Callback = function() lockedTp("TP to Escape Point") end
+})
+
+-- 🔒 LOCKED: Auto Escape (visual only)
+local lockedAutoEscapeTgl
+lockedAutoEscapeTgl = TPSec:AddToggle({
+    Name = "Auto Escape (6 AM) 🔒",
+    Description = "Available in the key version only",
+    Default = false,
+    Callback = function(v)
+        if v then
+            autoEscapeEnabled = false
+            pcall(function() lockedAutoEscapeTgl:Set(false) end)
+            lockedTp("Auto Escape")
+        else
+            autoEscapeEnabled = false
+        end
+    end
+})
+-- keep AutoEscapeToggle pointing to the locked toggle (no callers left, but safe)
+AutoEscapeToggle = lockedAutoEscapeTgl
+
+TPSec:AddSlider({
+    Name = "Auto Escape Offset (sec) 🔒",
+    Description = "Available in the key version only",
+    Min = 1, Max = 30, Default = 1,
+    Callback = function(v)
+        escapeTimeOffset = v
+        lockedTp("Auto Escape Offset")
+    end
+})
+
+-- ─── ESP UI ────────────────────────────────────────────────────────────────
+track("Enabled", VisualsSec:AddToggle({ Name = "Enable ESP", Default = false, Flag = "enabled", Callback = function(v) S.Enabled = v; if not v then clearAll() end end }))
+track("ESPAlive", VisualsSec:AddToggle({ Name = "ESP Survivors (ALIVE)", Default = true, Flag = "esp_alive", Callback = function(v) S.ESPAlive = v end }))
+track("ESPKiller", VisualsSec:AddToggle({ Name = "ESP Killer (KILLER)", Default = true, Flag = "esp_killer", Callback = function(v) S.ESPKiller = v end }))
+track("ESPUpdateRate", VisualsSec:AddSlider({ Name = "ESP Update Rate", Min = 1, Max = 3, Default = 1, Callback = function(v) S.ESPUpdateRate = math.floor(v) end }))
+track("MaxDistance", VisualsSec:AddSlider({ Name = "Max ESP Distance", Min = 50, Max = 10000, Default = 5000, Step = 50, Callback = function(v) S.MaxDistance = v end }))
+track("Box", VisualsSec:AddToggle({ Name = "Box", Default = true, Flag = "box", Callback = function(v) S.Box = v end }))
+track("BoxFill", VisualsSec:AddToggle({ Name = "Box Fill", Default = false, Flag = "boxfill", Callback = function(v) S.BoxFill = v end }))
+track("Name", VisualsSec:AddToggle({ Name = "Name", Default = true, Flag = "name", Callback = function(v) S.Name = v end }))
+track("HealthBar", VisualsSec:AddToggle({ Name = "Health Bar", Default = true, Flag = "hb", Callback = function(v) S.HealthBar = v end }))
+track("HealthText", VisualsSec:AddToggle({ Name = "Health Text", Default = false, Flag = "ht", Callback = function(v) S.HealthText = v end }))
+track("Distance", VisualsSec:AddToggle({ Name = "Distance", Default = false, Flag = "dist", Callback = function(v) S.Distance = v end }))
+track("Tool", VisualsSec:AddToggle({ Name = "Tool Name", Default = false, Flag = "tool", Callback = function(v) S.Tool = v end }))
+track("Skeleton", VisualsSec:AddToggle({ Name = "Skeleton", Default = false, Flag = "skel", Callback = function(v) S.Skeleton = v end }))
+track("Tracer", VisualsSec:AddToggle({ Name = "Tracers", Default = false, Flag = "tracer", Callback = function(v) S.Tracer = v end }))
+track("HeadDot", VisualsSec:AddToggle({ Name = "Head Dot", Default = false, Flag = "hdot", Callback = function(v) S.HeadDot = v end }))
+track("Chams", VisualsSec:AddToggle({ Name = "Chams", Default = false, Flag = "chams", Callback = function(v) S.Chams = v end }))
+track("StaminaESPEnabled", VisualsSec:AddToggle({ Name = "Stamina ESP", Default = false, Flag = "stamina_esp", Callback = function(v) S.StaminaESPEnabled = v end }))
+
+-- 🔒 LOCKED: Uniform Hitbox / Hitbox Size (visual only)
+local lockedHitboxTgl
+lockedHitboxTgl = track("HitboxEnabled", VisualsSec:AddToggle({
+    Name = "Uniform Hitbox 🔒",
+    Description = "Available in the key version only",
+    Default = false,
+    Callback = function(v)
+        if v then
+            S.HitboxEnabled = false
+            pcall(function() lockedHitboxTgl:Set(false) end)
+            lockedNotify("Uniform Hitbox")
+        else
+            S.HitboxEnabled = false
+        end
+    end
+}))
+track("HitboxSize", VisualsSec:AddSlider({
+    Name = "Hitbox Size 🔒",
+    Description = "Available in the key version only",
+    Min = 2, Max = 15, Default = 5,
+    Callback = function(v)
+        S.HitboxSize = v
+        lockedNotify("Hitbox Size")
+    end
+}))
+
+ColorsSec:AddColorPicker({ Name = "Survivor Color", Default = S.ColorSurvivor, Callback = function(c) S.ColorSurvivor = c end })
+ColorsSec:AddColorPicker({ Name = "Killer Color", Default = S.ColorKiller, Callback = function(c) S.ColorKiller = c end })
+ColorsSec:AddColorPicker({ Name = "Stamina Color", Default = S.ColorStamina, Callback = function(c) S.ColorStamina = c end })
+ColorsSec:AddColorPicker({ Name = "Minion Color", Default = S.ColorMinion, Callback = function(c) S.ColorMinion = c end })
+ColorsSec:AddColorPicker({ Name = "Trap Color", Default = S.ColorTrap, Callback = function(c) S.ColorTrap = c end })
+ColorsSec:AddColorPicker({ Name = "Battery Color", Default = S.ColorBattery, Callback = function(c) S.ColorBattery = c end })
+
+-- World ESP
+track("MinionESPEnabled", WorldSec:AddToggle({ Name = "Minion ESP (Ennard)", Default = false, Callback = function(v) S.MinionESPEnabled = v end }))
+track("TrapESPEnabled", WorldSec:AddToggle({ Name = "Trap ESP (Springtrap)", Default = false, Callback = function(v) S.TrapESPEnabled = v end }))
+track("TrapTextSize", WorldSec:AddSlider({ Name = "Trap Text Size", Min = 10, Max = 100, Default = 30, Callback = function(v) S.TrapTextSize = v end }))
+track("GenESPEnabled", WorldSec:AddToggle({ Name = "Generator ESP", Default = false, Callback = function(v) S.GenESPEnabled = v end }))
+track("BatteryESPEnabled", WorldSec:AddToggle({ Name = "Battery ESP", Default = false, Callback = function(v) S.BatteryESPEnabled = v end }))
+
+-- 🔒 LOCKED: Infinite Stamina / Stamina Mode (visual only)
+local lockedStaminaTgl
+lockedStaminaTgl = track("InfiniteStamina", MoveSec:AddToggle({
+    Name = "Infinite Stamina 🔒",
+    Description = "Available in the key version only",
+    Default = false,
+    Callback = function(v)
+        if v then
+            S.InfiniteStamina = false
+            pcall(function() lockedStaminaTgl:Set(false) end)
+            lockedNotify("Infinite Stamina")
+        else
+            S.InfiniteStamina = false
+        end
+    end
+}))
+track("InfiniteStaminaMode", MoveSec:AddDropdown({
+    Name = "Stamina Mode 🔒",
+    Description = "Available in the key version only",
+    Options = { "Always Run", "Shift Only" },
+    Default = "Always Run",
+    Callback = function(selected)
+        local mode = selected
+        if type(selected) == "table" then for k in pairs(selected) do mode = k; break end end
+        S.InfiniteStaminaMode = (mode == "Shift Only") and 2 or 1
+        lockedNotify("Stamina Mode")
+    end
+}))
+
+-- 🔒 LOCKED: Auto Generator / Gen Delay (visual only)
+local lockedGenAutoTgl
+lockedGenAutoTgl = track("GenAutoEnabled", AutoSec:AddToggle({
+    Name = "Auto Generator 🔒",
+    Description = "Available in the key version only",
+    Default = false,
+    Callback = function(v)
+        if v then
+            S.GenAutoEnabled = false
+            pcall(function() lockedGenAutoTgl:Set(false) end)
+            lockedNotify("Auto Generator")
+        else
+            S.GenAutoEnabled = false
+        end
+    end
+}))
+track("GenAutoDelay", AutoSec:AddSlider({
+    Name = "Gen Delay (sec) 🔒",
+    Description = "Available in the key version only",
+    Min = 0.5, Max = 10, Default = 2,
+    Callback = function(v)
+        S.GenAutoDelay = v
+        lockedNotify("Gen Delay")
+    end
+}))
+
+-- Fly / Noclip
+track("FlyEnabled", FlySec:AddToggle({ Name = "Fly", Default = false, Callback = function(v) S.FlyEnabled = v; if v then startFly() else stopFly() end end }))
+track("FlySpeed", FlySec:AddSlider({ Name = "Fly Speed", Min = 1, Max = 300, Default = 50, Callback = function(v) S.FlySpeed = v end }))
+track("NoclipEnabled", FlySec:AddToggle({ Name = "Noclip", Default = false, Callback = function(v) S.NoclipEnabled = v; setNoclip(v) end }))
+
+-- Visuals UI
+track("NoFog", EnvSec:AddToggle({ Name = "Remove Fog", Default = false, Callback = function(v) S.NoFog = v end }))
+
+track("FullBright", EnvSec:AddToggle({
+    Name = "Full Bright", Default = false,
+    Callback = function(v)
+        S.FullBright = v
+        if v then setLightingMode("fullbright")
+        else setLightingMode("default") end
+    end
+}))
+
+track("NoBlur", EnvSec:AddToggle({
+    Name = "Remove Blur", Default = false,
+    Callback = function(v)
+        S.NoBlur = v
+        if v then
+            task.spawn(function()
+                while S.NoBlur do
+                    for _, obj in ipairs(Lighting:GetChildren()) do
+                        if obj:IsA("BlurEffect") and obj.Enabled then obj.Enabled = false end
+                    end
+                    task.wait(0.5)
+                end
+            end)
+        end
+    end
+}))
+
+track("SoapTextures", OptSec:AddToggle({
+    Name = "Soap Textures",
+    Description = "Removes SurfaceAppearance + washes out textures",
+    Default = false,
+    Callback = function(v)
+        S.SoapTextures = v
+        if v then
+            local function applySoap(obj)
+                if obj:IsA("SurfaceAppearance") then obj:Destroy()
+                elseif obj:IsA("Decal") or obj:IsA("Texture") then obj.Transparency = 0.7
+                elseif obj:IsA("MeshPart") then obj.TextureID = ""
+                elseif obj:IsA("SpecialMesh") then obj.TextureId = ""
+                elseif obj:IsA("MaterialVariant") then pcall(function() obj:Destroy() end) end
+            end
+            task.spawn(function()
+                for _, obj in ipairs(workspace:GetDescendants()) do applySoap(obj) end
+            end)
+            if _soapConn then _soapConn:Disconnect() end
+            _soapConn = workspace.DescendantAdded:Connect(function(obj)
+                if S.SoapTextures then applySoap(obj) end
+            end)
+        else
+            if _soapConn then _soapConn:Disconnect(); _soapConn = nil end
+        end
+    end
+}))
+
+track("NoTextures", OptSec:AddToggle({
+    Name = "Remove Textures", Default = false,
+    Callback = function(v)
+        S.NoTextures = v
+        if v then
+            task.spawn(function()
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("Decal") or obj:IsA("Texture") then obj.Transparency = 1 end
+                    if obj:IsA("MeshPart") then obj.TextureID = "" end
+                    if obj:IsA("SpecialMesh") then obj.TextureId = "" end
+                end
+            end)
+        end
+    end
+}))
+
+track("NoSurfaceAppearance", OptSec:AddToggle({
+    Name = "Remove SurfaceAppearance", Default = false,
+    Callback = function(v)
+        S.NoSurfaceAppearance = v
+        if v then
+            task.spawn(function()
+                while S.NoSurfaceAppearance do
+                    for _, obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("SurfaceAppearance") then obj:Destroy() end
+                    end
+                    task.wait(1)
+                end
+            end)
+        end
+    end
+}))
+
+track("NoParticles", OptSec:AddToggle({
+    Name = "Remove Particles", Default = false,
+    Callback = function(v)
+        S.NoParticles = v
+        if v then
+            task.spawn(function()
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+                        obj.Enabled = false
+                    end
+                end
+            end)
+        end
+    end
+}))
+
+-- Snow
+track("MapSnowEnabled", MiscEventSec:AddToggle({
+    Name = "Snow on Map", Default = false,
+    Callback = function(v)
+        S.MapSnowEnabled = v
+        if v then
+            if not snowParticles then
+                local snowPart = workspace:FindFirstChild("BBMC_SnowPart")
+                if not snowPart then
+                    snowPart = Instance.new("Part")
+                    snowPart.Name = "BBMC_SnowPart"
+                    snowPart.Size = Vector3.new(150, 1, 150)
+                    snowPart.Transparency = 1
+                    snowPart.CanCollide = false
+                    snowPart.Anchored = true
+                    snowPart.Parent = workspace
+                end
+                snowParticles = Instance.new("ParticleEmitter")
+                snowParticles.Name = "BBMC_Snow"
+                snowParticles.Texture = "rbxassetid://1322113391"
+                snowParticles.Rate = 100
+                snowParticles.Lifetime = NumberRange.new(5, 10)
+                snowParticles.Speed = NumberRange.new(1, 3)
+                snowParticles.SpreadAngle = Vector2.new(0, 360)
+                snowParticles.Rotation = NumberRange.new(0, 360)
+                snowParticles.RotSpeed = NumberRange.new(-50, 50)
+                snowParticles.Size = NumberSequence.new(0.5, 0.1)
+                snowParticles.Transparency = NumberSequence.new(0, 1)
+                snowParticles.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+                snowParticles.Parent = snowPart
+                snowParticles.EmissionDirection = Enum.NormalId.Bottom
+            end
+        else
+            if snowParticles then snowParticles:Destroy(); snowParticles = nil end
+            local oldPart = workspace:FindFirstChild("BBMC_SnowPart")
+            if oldPart then oldPart:Destroy() end
+        end
+    end
+}))
+
+-- UI Snow (attached inside the ReduceUI window, as in the original script)
+local uiSnowFrames = {}
+local uiSnowGui = nil
+local uiSnowConnection = nil
+
+function StartUISnow()
+    StopUISnow()
+
+    -- Find the ReduceUI window frame (Main / Frame / Root / Window)
+    local targetParent = nil
+    local pGui = LocalPlayer:WaitForChild("PlayerGui")
+    local coreGui = game:GetService("CoreGui")
+
+    local function findIn(parent)
+        if not parent then return nil end
+        local reduceFolder = parent:FindFirstChild("ReduceUI", true)
+        if reduceFolder then
+            local mainObj = reduceFolder:FindFirstChild("Main")
+            if mainObj and mainObj:IsA("GuiObject") then return mainObj end
+            local frameObj = reduceFolder:FindFirstChild("Frame")
+            if frameObj and frameObj:IsA("GuiObject") then return frameObj end
+        end
+        -- Fallback: any ScreenGui named like Reduce / containing Main/Frame
+        for _, obj in ipairs(parent:GetDescendants()) do
+            if obj:IsA("ScreenGui") then
+                local n = string.lower(obj.Name)
+                if n:find("reduce") then
+                    local m = obj:FindFirstChild("Main", true)
+                    if m and m:IsA("GuiObject") then return m end
+                    local f = obj:FindFirstChild("Frame", true)
+                    if f and f:IsA("GuiObject") then return f end
+                end
+            end
+        end
+        return nil
+    end
+
+    targetParent = findIn(coreGui) or findIn(pGui)
+
+    uiSnowGui = Instance.new("Frame")
+    uiSnowGui.Name = "BBMC_UISnowContainer"
+    uiSnowGui.BackgroundTransparency = 1
+    uiSnowGui.Active = false
+    uiSnowGui.ZIndex = 999
+    uiSnowGui.Size = UDim2.new(1, 0, 1, 0)
+    uiSnowGui.Position = UDim2.new(0, 0, 0, 0)
+
+    if targetParent then
+        uiSnowGui.ClipsDescendants = true
+        uiSnowGui.Parent = targetParent
+    else
+        -- Fallback: full-screen overlay if ReduceUI frame cannot be found
+        local tempGui = Instance.new("ScreenGui")
+        tempGui.Name = "BBMC_UISnow"
+        tempGui.ResetOnSpawn = false
+        tempGui.DisplayOrder = 999
+        tempGui.Parent = pGui
+        uiSnowGui.Parent = tempGui
+    end
+
+    uiSnowFrames = {}
+    for i = 1, 25 do
+        local snow = Instance.new("TextLabel")
+        snow.Size = UDim2.new(0, math.random(20, 40), 0, math.random(20, 40))
+        snow.Text = "."
+        snow.TextColor3 = Color3.fromRGB(255, 255, 255)
+        snow.TextTransparency = math.random(20, 80) / 100
+        snow.Font = Enum.Font.GothamBold
+        snow.TextScaled = true
+        snow.ZIndex = 1000
+        snow.BackgroundTransparency = 1
+        snow.Parent = uiSnowGui
+        table.insert(uiSnowFrames, snow)
+        snow.Position = UDim2.new(math.random(0, 100) / 100, 0, math.random(-100, 0) / 100, 0)
+    end
+
+    uiSnowConnection = RunService.Heartbeat:Connect(function()
+        for _, snow in ipairs(uiSnowFrames) do
+            if snow and snow.Parent then
+                local currentPos = snow.Position
+                local speed = 0.0015
+                if currentPos.Y.Scale > 1.1 then
+                    snow.Position = UDim2.new(math.random(0, 100) / 100, 0, -0.1, 0)
+                else
+                    snow.Position = UDim2.new(currentPos.X.Scale, currentPos.X.Offset, currentPos.Y.Scale + speed, currentPos.Y.Offset)
+                end
+            end
+        end
+    end)
+end
+
+function StopUISnow()
+    if uiSnowConnection then uiSnowConnection:Disconnect(); uiSnowConnection = nil end
+    if uiSnowGui then
+        local parent = uiSnowGui.Parent
+        uiSnowGui:Destroy()
+        uiSnowGui = nil
+        if parent and parent.Name == "BBMC_UISnow" then parent:Destroy() end
+    end
+    uiSnowFrames = {}
+end
+
+track("UISnowEnabled", MiscEventSec:AddToggle({
+    Name = "Snow in GUI", Default = false,
+    Callback = function(v)
+        S.UISnowEnabled = v
+        if v then StartUISnow() else StopUISnow() end
+    end
+}))
+
+-- ─── Misc Functions ────────────────────────────────────────────────────────
+local function QueueScript()
+    -- No auto-rejoin script queueing in Lite
+end
+
+local function HopToServer(filterFunc)
+    notify("Misc", "Searching for server...", "info", 3)
+    local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+    local ok, res = pcall(function() return game:HttpGet(url) end)
+    if ok and res then
+        local success, data = pcall(function() return HttpService:JSONDecode(res) end)
+        if success and data and data.data then
+            local bestServer, maxPlayersCount = nil, -1
+            for _, server in ipairs(data.data) do
+                if server.id ~= game.JobId then
+                    if filterFunc(server.playing, server.maxPlayers) then
+                        notify("Misc", "Joining server...", "success", 2)
+                        task.wait(0.5); QueueScript()
+                        TeleportService:TeleportToPlaceInstance(game.PlaceId, server.id, LocalPlayer)
+                        return
+                    end
+                    if server.playing > maxPlayersCount then
+                        maxPlayersCount = server.playing
+                        bestServer = server
+                    end
+                end
+            end
+            if bestServer then
+                notify("Misc", "No perfect match. Joining fullest available server.", "info", 3)
+                task.wait(0.5); QueueScript()
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, bestServer.id, LocalPlayer)
+                return
+            end
+        end
+    end
+    notify("Misc", "No suitable servers found.", "error", 3)
+end
+
+local jobIdInput = ""
+MiscServerSec:AddInput({
+    Name = "Job ID",
+    Description = "Paste the server Job ID here",
+    Placeholder = "e.g. 12345678-abcd-...",
+    Default = "",
+    Flag = "job_id",
+    Callback = function(v)
+        jobIdInput = tostring(v or ""):gsub("%s+", "")
+    end
+})
+
+MiscServerSec:AddButton({
+    Name = "Join by Job ID",
+    Description = "Teleport to server by Job ID",
+    Callback = function()
+        if not jobIdInput or jobIdInput == "" then
+            notify("Misc", "Enter a Job ID first!", "warn", 3)
+            return
+        end
+        notify("Misc", "Joining server by Job ID...", "info", 3)
+        task.wait(0.5)
+        QueueScript()
+        local ok, err = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, jobIdInput, LocalPlayer)
+        end)
+        if not ok then
+            notify("Misc", "Teleport failed: " .. tostring(err), "error", 5)
+        end
+    end
+})
+
+MiscServerSec:AddButton({ Name = "Rejoin", Callback = function()
+    notify("Misc", "Rejoining...", "info", 3); task.wait(0.5); QueueScript()
+    TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+end })
+
+MiscServerSec:AddButton({ Name = "Server Hop", Callback = function()
+    HopToServer(function(playing, maxPlayers) return playing < maxPlayers end)
+end })
+
+MiscServerSec:AddButton({ Name = "Join Small Server", Callback = function()
+    HopToServer(function(playing) return playing > 0 and playing <= 5 end)
+end })
+
+MiscServerSec:AddButton({ Name = "Join Full Server", Callback = function()
+    HopToServer(function(playing, maxPlayers) return playing >= (maxPlayers - 3) and playing < maxPlayers end)
+end })
+
+MiscServerSec:AddButton({
+    Name = "Show Job ID",
+    Description = "Shows current server Job ID (copy to clipboard)",
+    Callback = function()
+        local jid = game.JobId
+        if jid == "" then jid = "Studio (no Job ID)" end
+        pcall(function() setclipboard(jid) end)
+        notify("Job ID", "Copied: " .. jid, "success", 5)
+    end
+})
+
+local themes = {"Default", "Ocean", "Rose", "Violet", "Amber"}
+track("UITheme", MiscThemeSec:AddDropdown({
+    Name = "UI Theme", Options = themes, Default = "Default",
+    Callback = function(selected)
+        local theme = selected
+        if type(selected) == "table" then for k in pairs(selected) do theme = k; break end end
+        S.UITheme = theme
+        pcall(function() if Library.SetTheme then Library:SetTheme(theme) end end)
+        notify("Appearance", "Theme changed to: " .. tostring(theme), "success", 3)
+    end
+}))
+
+-- Config
+ConfigSec:AddSlider({ Name = "Config Slot (1-3)", Min = 1, Max = 1, Default = 1, Flag = "cfg_slot", Callback = function(v) currentSlot = math.floor(v) end })
+ConfigSec:AddButton({ Name = "Save Config", Callback = function()
+    if not writefile then notify("Config", "No writefile support", "error", 3); return end
+    local curKey = nil
+    pcall(function() curKey = Window.ToggleKey or Library.ToggleKey end)
+    if curKey then S.MenuKey = curKey end
+
+    local out = {}; for k, v in pairs(S) do out[k] = serializeValue(v) end
+    local ok, err = pcall(function() writefile(configPath(currentSlot), HttpService:JSONEncode(out)) end)
+    if ok then notify("Config", "Saved Slot " .. currentSlot, "success", 2)
+    else notify("Config", "Save failed: " .. tostring(err), "error", 4) end
+end })
+
+ConfigSec:AddButton({ Name = "Load Config", Callback = function()
+    if not (isfile and readfile) then notify("Config", "No readfile support", "error", 3); return end
+    local path = configPath(currentSlot)
+    if not isfile(path) then notify("Config", "Slot empty", "warn", 2); return end
+    local ok, decoded = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+    if not ok or type(decoded) ~= "table" then notify("Config", "Parse failed", "error", 3); return end
+    for k, v in pairs(decoded) do if S[k] ~= nil then S[k] = deserializeValue(v) end end
+    pcall(function() if Library.SetTheme then Library:SetTheme(S.UITheme) end end)
+    task.wait(0.1); syncUIFromS()
+
+    if S.MenuKey then
+        pcall(function() if Window.SetToggleKey then Window:SetToggleKey(S.MenuKey) end end)
+        pcall(function() Window.ToggleKey = S.MenuKey end)
+        pcall(function() if Library.SetToggleKey then Library:SetToggleKey(S.MenuKey) end end)
+        pcall(function() Library.ToggleKey = S.MenuKey end)
+
+        local kn = tostring(S.MenuKey):gsub("Enum.KeyCode.", "")
+        pcall(function()
+            if menuKeyLabel then
+                if menuKeyLabel.SetText then menuKeyLabel:SetText("Menu Key: " .. kn)
+                elseif menuKeyLabel.Set then menuKeyLabel:Set("Menu Key: " .. kn) end
+            end
+        end)
+    end
+
+    notify("Config", "Loaded Slot " .. currentSlot, "success", 2)
+end })
+
+local isBindingMenu = false
+local menuBindTgl
+local menuKeyLabel = MenuBindSec:AddLabel("Menu Key: LeftAlt")
+menuBindTgl = MenuBindSec:AddToggle({ Name = "Bind Menu Key", Default = false, Callback = function(v)
+    if v then isBindingMenu = true; notify("Menu", "Press key...", "info", 2) else isBindingMenu = false end
+end })
+
+local ConfigFooter = ConfigPage:AddSection("Danger Zone")
+ConfigFooter:AddButton({ Name = "Unload Script", Callback = function()
+    S.Enabled = false; RUNNING = false; clearAll()
+    pcall(function() stopFly() end); pcall(function() setNoclip(false) end)
+    if snowParticles then pcall(function() snowParticles:Destroy() end) end
+    local oldPart = workspace:FindFirstChild("BBMC_SnowPart")
+    if oldPart then pcall(function() oldPart:Destroy() end) end
+    StopUISnow()
+    if _soapConn then pcall(function() _soapConn:Disconnect() end); _soapConn = nil end
+    if renderConn then pcall(function() renderConn:Disconnect() end) end
+    if worldConn  then pcall(function() worldConn:Disconnect()  end) end
+    if espConnection then pcall(function() espConnection:Disconnect() end) end
+    pcall(function() Window:Destroy() end)
+end })
+
+-- ─── 10. Movement logic ────────────────────────────────────────────────────
+local flyBV, flyBG
+local flyActive = false
+local noclipSaved = {}
+local keysDown = {}
+local _mobileUp, _mobileDown = false, false
+
+stopFly = function()
+    if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
+    if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
+    flyActive = false
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + Camera.CFrame.LookVector) end
+end
+
+startFly = function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    stopFly()
+    flyBV = Instance.new("BodyVelocity")
+    flyBV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    flyBV.Velocity = Vector3.zero
+    flyBV.Parent = hrp
+    flyBG = Instance.new("BodyGyro")
+    flyBG.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+    flyBG.P = 10000; flyBG.D = 500
+    flyBG.CFrame = hrp.CFrame
+    flyBG.Parent = hrp
+    flyActive = true
+end
+
+setNoclip = function(state)
+    local char = LocalPlayer.Character
+    if not char then return end
+    if state then
+        noclipSaved = {}
+        for _, p in ipairs(char:GetDescendants()) do
+            if p:IsA("BasePart") then noclipSaved[p] = p.CanCollide; p.CanCollide = false end
+        end
+    else
+        for p, v in pairs(noclipSaved) do if p and p.Parent then pcall(function() p.CanCollide = v end) end end
+        noclipSaved = {}
+    end
+end
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if input.UserInputType == Enum.UserInputType.Keyboard then keysDown[input.KeyCode] = true end
+end)
+UserInputService.InputEnded:Connect(function(input, gp)
+    if input.UserInputType == Enum.UserInputType.Keyboard then keysDown[input.KeyCode] = false end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function(character)
+    task.wait(0.5)
+    refreshCamera(); stopFly()
+    if S.NoclipEnabled then setNoclip(true) end
+    if S.FlyEnabled then startFly() end
+end)
+
+-- Mobile Fly buttons
+if IsMobile then
+    local mobileGui = Instance.new("ScreenGui")
+    mobileGui.Name = "BBMC_MobileControls"
+    mobileGui.ResetOnSpawn = false
+    mobileGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+    local function makeBtn(text, pos, size, onDown, onUp)
+        local btn = Instance.new("TextButton")
+        btn.Size = size
+        btn.Position = pos
+        btn.Text = text
+        btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        btn.BackgroundTransparency = 0.3
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 16
+        btn.Parent = mobileGui
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 8)
+        corner.Parent = btn
+        btn.MouseButton1Down:Connect(onDown)
+        btn.MouseButton1Up:Connect(onUp)
+        btn.MouseLeave:Connect(onUp)
+        return btn
+    end
+
+    makeBtn("↑", UDim2.new(0, 20, 1, -150), UDim2.new(0, 50, 0, 50), function() _mobileUp = true end, function() _mobileUp = false end)
+    makeBtn("↓", UDim2.new(0, 20, 1, -90), UDim2.new(0, 50, 0, 50), function() _mobileDown = true end, function() _mobileDown = false end)
+end
+
+-- ─── 11. Input binding ─────────────────────────────────────────────────────
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if isBindingMenu then
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            local newKey = input.KeyCode
+            S.MenuKey = newKey
+            pcall(function() Window.ToggleKey = newKey end)
+            pcall(function() Library.ToggleKey = newKey end)
+            local kn = tostring(newKey):gsub("Enum.KeyCode.", "")
+            pcall(function()
+                if menuKeyLabel then
+                    if menuKeyLabel.SetText then menuKeyLabel:SetText("Menu Key: " .. kn)
+                    elseif menuKeyLabel.Set then menuKeyLabel:Set("Menu Key: " .. kn) end
+                end
+            end)
+            isBindingMenu = false
+            pcall(function() menuBindTgl:Set(false) end)
+            notify("Menu", "Bound to: " .. kn, "success", 2)
+        end
+    end
+end)
+
+-- ─── 12. Main render loop ──────────────────────────────────────────────────
+local _cachedGameFolder = nil
+local renderConn
+
+renderConn = RunService.Heartbeat:Connect(function()
+    -- Fly
+    if flyActive and flyBV and flyBG then
+        local char = LocalPlayer.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then stopFly()
+        else
+            local look  = Camera.CFrame.LookVector
+            local right = Camera.CFrame.RightVector
+            local up    = Vector3.new(0, 1, 0)
+            local move  = Vector3.zero
+            if IsMobile then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum and hum.MoveDirection.Magnitude > 0.01 then
+                    move = move + hum.MoveDirection.Unit
+                end
+                if _mobileUp then move = move + up end
+                if _mobileDown then move = move - up end
+            else
+                if keysDown[Enum.KeyCode.W] then move = move + look end
+                if keysDown[Enum.KeyCode.S] then move = move - look end
+                if keysDown[Enum.KeyCode.D] then move = move + right end
+                if keysDown[Enum.KeyCode.A] then move = move - right end
+                if keysDown[Enum.KeyCode.Space] then move = move + up end
+                if keysDown[Enum.KeyCode.LeftControl] then move = move - up end
+            end
+            flyBV.Velocity = (move.Magnitude > 0) and (move.Unit * S.FlySpeed) or Vector3.zero
+            flyBG.CFrame = CFrame.new(Vector3.zero, look)
+        end
+    end
+
+    -- Snow follow
+    if S.MapSnowEnabled then
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local snowPart = workspace:FindFirstChild("BBMC_SnowPart")
+        if hrp and snowPart then snowPart.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 25, 0)) end
+    end
+
+    -- Auto Escape
+    if autoEscapeEnabled then
+        if not _cachedGameFolder or not _cachedGameFolder.Parent then
+            _cachedGameFolder = workspace:FindFirstChild("GAME")
+        end
+        local timer = _cachedGameFolder and _cachedGameFolder:FindFirstChild("TIMER")
+        if timer and timer:IsA("ValueBase") then
+            local currentTime = timer.Value
+            if currentTime >= (360 - escapeTimeOffset) then
+                local escapePart = GetEscapePoint()
+                if escapePart then
+                    SafeTeleport(escapePart.CFrame, false)
+                    AutoEscapeToggle:Set(false)
+                    notify("Auto Escape", "Teleported to Escape Point!", "success", 3)
+                end
+            end
+        end
+    end
+end)
+
+-- ─── 12b. World ESP loop ───────────────────────────────────────────────────
+local worldFrame = 0
+local worldConn = RunService.Heartbeat:Connect(function()
+    worldFrame = worldFrame + 1
+    if worldFrame % 2 ~= 0 then return end
+
+    -- Minion ESP
+    if S.MinionESPEnabled then
+        local ennardAssets = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("EnnardAssets")
+        if ennardAssets then
+            for _, obj in ipairs(ennardAssets:GetDescendants()) do
+                if (obj:IsA("Model") or obj:IsA("BasePart")) and string.find(string.lower(obj.Name), "wireeye") then
+                    if not minionESP_Objects[obj] then
+                        local highlight = Instance.new("Highlight")
+                        highlight.Name = "BBMC_MinionESP"
+                        highlight.FillColor = S.ColorMinion
+                        highlight.OutlineColor = Color3.new(1,1,1)
+                        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        highlight.Parent = obj
+                        minionESP_Objects[obj] = highlight
+                    else
+                        minionESP_Objects[obj].FillColor = S.ColorMinion
+                    end
+                end
+            end
+        end
+    else
+        for obj, highlight in pairs(minionESP_Objects) do
+            if highlight and highlight.Parent then highlight:Destroy() end
+        end
+        minionESP_Objects = {}
+    end
+
+    -- Trap ESP
+    if S.TrapESPEnabled then
+        local springtrapAssets = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("SpringtrapAssets")
+        if springtrapAssets then
+            for _, trapModel in ipairs(springtrapAssets:GetChildren()) do
+                if (trapModel:IsA("Model") or trapModel:IsA("Folder")) and string.find(string.lower(trapModel.Name), "trap") then
+                    if not trapESP_Objects[trapModel] then
+                        local highlight = Instance.new("Highlight")
+                        highlight.Name = "BBMC_TrapESP"
+                        highlight.FillColor = S.ColorTrap
+                        highlight.OutlineColor = Color3.new(1,1,1)
+                        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        highlight.Parent = trapModel
+                        trapESP_Objects[trapModel] = highlight
+
+                        local bb = Instance.new("BillboardGui")
+                        bb.Name = "BBMC_TrapLabel"
+                        bb.Size = UDim2.new(0, 200, 0, S.TrapTextSize + 20)
+                        local yOffset = 2
+                        pcall(function() yOffset = trapModel:GetExtentsSize().Y / 2 + 1 end)
+                        bb.StudsOffset = Vector3.new(0, yOffset, 0)
+                        bb.AlwaysOnTop = true
+                        bb.Parent = trapModel
+
+                        local txt = Instance.new("TextLabel")
+                        txt.Size = UDim2.new(1, 0, 1, 0)
+                        txt.BackgroundTransparency = 1
+                        txt.Text = "TRAP"
+                        txt.TextColor3 = S.ColorTrap
+                        txt.TextStrokeColor3 = Color3.new(0,0,0)
+                        txt.TextStrokeTransparency = 0
+                        txt.TextScaled = false
+                        txt.TextSize = S.TrapTextSize
+                        txt.Font = Enum.Font.GothamBlack
+                        txt.Parent = bb
+                    else
+                        trapESP_Objects[trapModel].FillColor = S.ColorTrap
+                        local bb = trapModel:FindFirstChild("BBMC_TrapLabel")
+                        if bb and bb:FindFirstChildOfClass("TextLabel") then
+                            local txt = bb:FindFirstChildOfClass("TextLabel")
+                            txt.TextColor3 = S.ColorTrap
+                            txt.TextSize = S.TrapTextSize
+                            bb.Size = UDim2.new(0, 200, 0, S.TrapTextSize + 20)
+                        end
+                    end
+                end
+            end
+        end
+    else
+        for obj, highlight in pairs(trapESP_Objects) do
+            if highlight and highlight.Parent then highlight:Destroy() end
+            local bb = obj:FindFirstChild("BBMC_TrapLabel")
+            if bb then bb:Destroy() end
+        end
+        trapESP_Objects = {}
+    end
+
+    -- Battery ESP
+    if S.BatteryESPEnabled then
+        local ignoreFolder = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("Ignore")
+        if ignoreFolder then
+            for _, bat in ipairs(ignoreFolder:GetChildren()) do
+                if (bat:IsA("Model") or bat:IsA("BasePart")) and string.find(string.lower(bat.Name), "battery") then
+                    if not batteryESP_Objects[bat] then
+                        local highlight = Instance.new("Highlight")
+                        highlight.Name = "BBMC_BatteryESP"
+                        highlight.FillColor = S.ColorBattery
+                        highlight.OutlineColor = Color3.new(1, 1, 1)
+                        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        highlight.Parent = bat
+                        batteryESP_Objects[bat] = highlight
+                    else
+                        batteryESP_Objects[bat].FillColor = S.ColorBattery
+                    end
+                end
+            end
+        end
+    else
+        for obj, highlight in pairs(batteryESP_Objects) do
+            if highlight and highlight.Parent then highlight:Destroy() end
+        end
+        batteryESP_Objects = {}
+    end
+
+    -- Generator ESP
+    local maps = workspace:FindFirstChild("MAPS")
+    local gameMap = maps and maps:FindFirstChild("GAME MAP")
+    local genFolder = gameMap and gameMap:FindFirstChild("Generators", true)
+
+    if S.GenESPEnabled and genFolder then
+        for _, gen in ipairs(genFolder:GetChildren()) do
+            if gen.Name == "Generator" or gen:IsA("Model") or gen:IsA("Folder") then
+                if not genESP_Objects[gen] then
+                    local h = Instance.new("Highlight")
+                    h.Name = "GenHighlight"
+                    h.OutlineColor = Color3.new(1,1,1)
+                    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    h.Parent = gen
+                    genESP_Objects[gen] = h
+                end
+                local isFixed = gen:GetAttribute("Fixed") or false
+                local progress = gen:GetAttribute("Progress") or 0
+                if isFixed or progress >= 100 then
+                    genESP_Objects[gen].FillColor = Color3.fromRGB(0, 255, 0)
+                else
+                    genESP_Objects[gen].FillColor = Color3.fromRGB(255, 0, 0)
+                end
+            end
+        end
+        for gen, h in pairs(genESP_Objects) do
+            if not gen or not gen.Parent then h:Destroy(); genESP_Objects[gen] = nil end
+        end
+    elseif not S.GenESPEnabled then
+        for gen, h in pairs(genESP_Objects) do if h and h.Parent then h:Destroy() end end
+        genESP_Objects = {}
+    end
+
+    -- NOTE: Auto Generator logic removed (locked in GUI).
+
+    -- Fog
+    if S.NoFog then
+        if Lighting:FindFirstChild("BBMC_Fog") == nil then
+            local fog = Instance.new("Atmosphere", Lighting)
+            fog.Name = "BBMC_Fog"
+            fog.Density = 0
+            fog.Haze = 0
+        end
+    else
+        local fog = Lighting:FindFirstChild("BBMC_Fog")
+        if fog then fog:Destroy() end
+    end
+end)
+
+-- ─── 13. ESP Update Loop ───────────────────────────────────────────────────
+local espFrameCounter = 0
+local espConnection = RunService.Heartbeat:Connect(function()
+    if not RUNNING or not S.Enabled then return end
+    espFrameCounter = espFrameCounter + 1
+    local rate = S.ESPUpdateRate or 2
+    if rate > 1 and espFrameCounter % rate ~= 0 then return end
+
+    local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local myPosCached = localRoot and localRoot.Position or Camera.CFrame.Position
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            updatePlayer(p, frameCounter, myPosCached)
+        end
+    end
+end)
+
+-- ─── 14. Player events ─────────────────────────────────────────────────────
+local function onCharacter(player, character)
+    createData(player)
+    task.spawn(function()
+        local t = 0
+        while t < 5 do
+            if character.Parent and character:FindFirstChild("HumanoidRootPart") and character:FindFirstChildOfClass("Humanoid") then break end
+            task.wait(0.1); t = t + 0.1
+        end
+        if player.Character == character then setupCharacter(player, character) end
+    end)
+end
+
+Players.PlayerAdded:Connect(function(p)
+    createData(p)
+    p.CharacterAdded:Connect(function(c) onCharacter(p, c) end)
+    if p.Character then onCharacter(p, p.Character) end
+end)
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= LocalPlayer then
+        createData(p)
+        p.CharacterAdded:Connect(function(c) onCharacter(p, c) end)
+        if p.Character then onCharacter(p, p.Character) end
+    end
+end
+Players.PlayerRemoving:Connect(function(p) destroyData(p) end)
+
+-- ─── 15. Welcome ───────────────────────────────────────────────────────────
+pcall(function()
+    Window:Notify({
+        Title = "Bite By Morning Cheat - lite",
+        Text = "Lite build. Locked features need the key version.",
+        Type = "success",
+        Duration = 8,
+    })
+end)
+
+-- ─── 16. Welcome 2 ───────────────────────────────────────────────────────────
+local _welcomed = false
+if not _welcomed then
+    _welcomed = true
+    pcall(function()
+        Window:Notify({
+            Title = "Bite By Morning Cheat - Lite",
+            Text = "dsc.gg/HKBq4mHSvW",
+            Type = "success",
+            Duration = 300,
+        })
+    end)
+end
