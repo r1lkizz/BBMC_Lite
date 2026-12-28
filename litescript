@@ -1,0 +1,174 @@
+-- ============================================================================
+--  BBMC - Key system (DISCORD GATE / NO KEY)
+--  Click JOIN DISCORD → copies link → loads main script
+-- ============================================================================
+
+local Config = {
+    -- [1] Scripts & Links
+    MainScriptURL = "https://raw.githubusercontent.com/r1lkizz/BBMC-Hub/main/script",
+
+    -- [2] Social Media Settings
+    ShowDiscord   = true,
+    DiscordURL    = "https://dsc.gg/HKBq4mHSvW",
+
+    -- [3] GUI Management
+    OldGuiName    = "",
+    MainGuiName   = "",
+
+    -- [4] Hub Information & UI Text
+    HubName        = "BBMC - Lite Version",
+    HubDescription = "Click JOIN DISCORD to copy the link and load the script.",
+}
+
+-------------------------------------------------------------------------------
+--! MAIN SCRIPT EXECUTION
+-------------------------------------------------------------------------------
+
+local function StartMainScript()
+    local player = game:GetService("Players").LocalPlayer
+    local pGui   = player:WaitForChild("PlayerGui")
+
+    if Config.OldGuiName and Config.OldGuiName ~= "" and pGui:FindFirstChild(Config.OldGuiName) then
+        pGui[Config.OldGuiName]:Destroy()
+        task.wait(0.1)
+    end
+
+    -- Load main script
+    local ok, scriptContent = pcall(function()
+        return game:HttpGet(Config.MainScriptURL)
+    end)
+
+    if not ok or not scriptContent or scriptContent:find("404: Not Found") then
+        warn("[BBMC] Error: Script not found (404). Check the URL!")
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Error",
+            Text = "Main script not found (404). Please contact the developer.",
+            Duration = 10
+        })
+        return
+    end
+
+    if #scriptContent < 100 then
+        warn("[BBMC] Error: Script is too short or empty. Size: " .. #scriptContent)
+        return
+    end
+
+    print("[BBMC] Script loaded, size: " .. #scriptContent .. " bytes")
+
+    local loadOk, loadErr = pcall(function()
+        loadstring(scriptContent)()
+    end)
+
+    if not loadOk then
+        warn("[BBMC] Script execution error: " .. tostring(loadErr))
+    end
+end
+
+-------------------------------------------------------------------------------
+--! GUI
+-------------------------------------------------------------------------------
+
+local function CreateGUI()
+    local player   = game:GetService("Players").LocalPlayer
+    local coreGui  = game:GetService("CoreGui")
+    local targetParent = pcall(function() return coreGui end) and coreGui or player:WaitForChild("PlayerGui")
+
+    if targetParent:FindFirstChild("OYB_KeySystem") then
+        targetParent.OYB_KeySystem:Destroy()
+    end
+
+    local ScreenGui = Instance.new("ScreenGui", targetParent)
+    ScreenGui.Name = "OYB_KeySystem"
+    ScreenGui.ResetOnSpawn = false
+
+    local MainFrame = Instance.new("Frame", ScreenGui)
+    MainFrame.Size = UDim2.new(0, 340, 0, 300)
+    MainFrame.Position = UDim2.new(0.5, -170, 0.5, -150)
+    MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+    Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 15)
+
+    local mainStroke = Instance.new("UIStroke", MainFrame)
+    mainStroke.Thickness = 2
+    mainStroke.Color = Color3.fromRGB(40, 40, 40)
+
+    local CloseBtn = Instance.new("TextButton", MainFrame)
+    CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+    CloseBtn.Position = UDim2.new(1, -35, 0, 10)
+    CloseBtn.BackgroundTransparency = 1
+    CloseBtn.Text = "X"
+    CloseBtn.TextColor3 = Color3.fromRGB(255, 50, 50)
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.TextSize = 18
+    CloseBtn.ZIndex = 10
+    CloseBtn.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
+
+    local Title = Instance.new("TextLabel", MainFrame)
+    Title.Size = UDim2.new(1, 0, 0, 50)
+    Title.Text = Config.HubName
+    Title.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    Title.TextColor3 = Color3.fromRGB(0, 170, 255)
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 16
+    Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 15)
+
+    local PromoText = Instance.new("TextLabel", MainFrame)
+    PromoText.Size = UDim2.new(0.9, 0, 0, 50)
+    PromoText.Position = UDim2.new(0.05, 0, 0, 55)
+    PromoText.BackgroundTransparency = 1
+    PromoText.Text = Config.HubDescription
+    PromoText.TextColor3 = Color3.fromRGB(0, 170, 255)
+    PromoText.Font = Enum.Font.GothamBold
+    PromoText.TextSize = 14
+    PromoText.TextWrapped = true
+
+    local Status = Instance.new("TextLabel", MainFrame)
+    Status.Name = "StatusLabel"
+    Status.Size = UDim2.new(1, 0, 0, 30)
+    Status.Position = UDim2.new(0, 0, 0, 235)
+    Status.BackgroundTransparency = 1
+    Status.Text = "Waiting for input..."
+    Status.TextColor3 = Color3.fromRGB(150, 150, 150)
+    Status.Font = Enum.Font.Gotham
+    Status.TextSize = 12
+
+    if Config.ShowDiscord then
+        local DiscordBtn = Instance.new("TextButton", MainFrame)
+        DiscordBtn.Size = UDim2.new(0.85, 0, 0, 45)
+        DiscordBtn.Position = UDim2.new(0.075, 0, 0, 140)
+        DiscordBtn.Text = "      JOIN DISCORD"
+        DiscordBtn.Font = Enum.Font.GothamBold
+        DiscordBtn.TextSize = 16
+        DiscordBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+        DiscordBtn.TextColor3 = Color3.new(1, 1, 1)
+        Instance.new("UICorner", DiscordBtn).CornerRadius = UDim.new(0, 8)
+
+        local DiscordIcon = Instance.new("ImageLabel", DiscordBtn)
+        DiscordIcon.Size = UDim2.new(0, 24, 0, 24)
+        DiscordIcon.Position = UDim2.new(0.1, 0, 0.5, -12)
+        DiscordIcon.BackgroundTransparency = 1
+        DiscordIcon.Image = "rbxassetid://18505728201"
+
+        DiscordBtn.MouseButton1Click:Connect(function()
+            -- 1. Copy Discord link
+            pcall(function() setclipboard(Config.DiscordURL) end)
+            Status.Text = "Discord link copied! Loading script..."
+            Status.TextColor3 = Color3.fromRGB(88, 101, 242)
+
+            -- 2. Load main script
+            task.wait(5)
+            ScreenGui:Destroy()
+            StartMainScript()
+        end)
+    end
+end
+
+-------------------------------------------------------------------------------
+--! INIT
+-------------------------------------------------------------------------------
+
+local player = game:GetService("Players").LocalPlayer
+local pGui   = player:WaitForChild("PlayerGui")
+
+CreateGUI()
