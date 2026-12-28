@@ -9,6 +9,10 @@
 -- ─── DISCORD WEBHOOK (STATS) ───────────────────────────────────────────────
 local WEBHOOK_URL = "https://discord.com/api/webhooks/1584595007149703379/Em4X3au7iUEk7NBLe54OtDos6VxkF_ihRPJIa6D9UYnsiS6gRsY1Dan1c-N4nX80q0Ge" -- ⚠️ ВСТАВЬ СВОЙ URL
 
+-- ⚠️ URL вашего Worker (для агрегации статистики и команды !stats в Discord)
+-- Если Worker'а нет — оставьте пустым, будет работать только webhook.
+local STATS_API_URL = "https://bbmc-stats.bbmc-stats.workers.dev"
+
 local _scriptStartTime = tick()
 local _webhookSentStart = false
 local _webhookSentKey = false
@@ -22,68 +26,285 @@ if not LocalPlayer then
     LocalPlayer = Players.LocalPlayer
 end
 
+-- ─── Shared stats registry (both Lite & Main write here) ───────────────────
+_G.BBMC_Stats = _G.BBMC_Stats or {
+    sessions = {},        -- { [scriptName] = { startTime, executor, userId } }
+    peakPlayers = 0,
+    totalSessions = 0,
+    lastHourly = 0,
+}
 
+local SCRIPT_NAME = "BBMC Lite" -- ⚠️ change to "BBMC Main" in the main script
+
+-- ─── Executor info ─────────────────────────────────────────────────────────
+local function getExecutor()
+    local ok, name, ver = pcall(function()
+        if identifyexecutor then
+            return identifyexecutor()
+        elseif getexecutorname then
+            return getexecutorname(), ""
+        end
+        return "Unknown", ""
+    end)
+    if ok and name then return name, ver or "" end
+    return "Unknown", ""
+end
+
+local _executorName, _executorVersion = getExecutor()
+
+-- ─── Register this session ─────────────────────────────────────────────────
+_G.BBMC_Stats.sessions[SCRIPT_NAME] = {
+    startTime = _scriptStartTime,
+    executor = _executorName,
+    userId = LocalPlayer.UserId,
+}
+_G.BBMC_Stats.totalSessions = _G.BBMC_Stats.totalSessions + 1
+
+-- ─── Helpers ───────────────────────────────────────────────────────────────
+local function getSessionMinutes()
+    return math.floor((tick() - _scriptStartTime) / 60)
+end
+
+local function getSessionSeconds()
+    return math.floor(tick() - _scriptStartTime)
+end
+
+local function countRunningScripts()
+    local c = 0
+    for _ in pairs(_G.BBMC_Stats.sessions) do c = c + 1 end
+    return c
+end
+
+local function updatePeakPlayers()
+    local cur = #Players:GetPlayers()
+    if cur > _G.BBMC_Stats.peakPlayers then
+        _G.BBMC_Stats.peakPlayers = cur
+    end
+    return _G.BBMC_Stats.peakPlayers
+end
+
+local function getAvatarURL(userId)
+    return "https://www.roblox.com/headshot-thumbnail/image?userId=" .. tostring(userId) .. "&width=150&height=150&format=png"
+end
+
+-- ─── Safe game name (cached) ───────────────────────────────────────────────
+local _gameName = nil
+local function getGameName()
+    if _gameName then return _gameName end
+    local ok, info = pcall(function()
+        return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    end)
+    if ok and info and info.Name then
+        _gameName = info.Name
+    else
+        _gameName = "Unknown"
+    end
+    return _gameName
+end
+
+-- ─── HTTP request function resolver (works in Real & other executors) ──────
+local function getRequestFunction()
+    local candidates = {
+        request,
+        http_request,
+        syn_request,
+        http_post,
+        http and http.request,
+        http and http.post,
+    }
+    for _, fn in ipairs(candidates) do
+        if type(fn) == "function" then
+            return fn
+        end
+    end
+    return nil
+end
+
+-- ─── Webhook sender ────────────────────────────────────────────────────────
 local function sendWebhook(title, description, color)
-    local req = request or http_request or syn_request
-    if not req then return end
+    local req = getRequestFunction()
+    if not req then
+        warn("[BBMC] No HTTP function found in this executor")
+        return
+    end
 
-    local player = game:GetService("Players").LocalPlayer
+    local pl = game:GetService("Players").LocalPlayer
+    if not pl then return end
+
+    title = title or "BBMC"
+    description = description or "no description"
+
+    local mins = getSessionMinutes()
+    local secs = getSessionSeconds() % 60
+    local running = countRunningScripts()
+    local peak = updatePeakPlayers()
+    local curPlayers = #Players:GetPlayers()
+
+    local fields = {
+        { name = "Player", value = tostring(pl.Name), inline = true },
+        { name = "Display Name", value = tostring(pl.DisplayName), inline = true },
+        { name = "User ID", value = tostring(pl.UserId), inline = true },
+        { name = "Executor", value = tostring(_executorName) .. " " .. tostring(_executorVersion), inline = true },
+        { name = "Script", value = tostring(SCRIPT_NAME), inline = true },
+        { name = "Session Time", value = string.format("%d min %d sec", mins, secs), inline = true },
+        { name = "Running Scripts", value = tostring(running), inline = true },
+        { name = "Server Players (now / peak)", value = string.format("%d / %d", curPlayers, peak), inline = true },
+        { name = "Total Sessions", value = tostring(_G.BBMC_Stats.totalSessions), inline = true },
+        { name = "Game", value = tostring(getGameName()), inline = true },
+        { name = "Place ID", value = tostring(game.PlaceId), inline = true },
+        { name = "Job ID", value = tostring(game.JobId ~= "" and game.JobId or "Studio"), inline = true },
+    }
+
     local body = {
         username = "BBMC Hub - Lite",
+        content = string.format("**%s** — %s", tostring(title), tostring(description)),
         embeds = {{
-            title = title,
-            description = description,
+            title = tostring(title),
+            description = tostring(description),
             color = color or 0x00AAFF,
-            fields = {
-                { name = "Player", value = player.Name, inline = true },
-                { name = "Display Name", value = player.DisplayName, inline = true },
-                { name = "User ID", value = tostring(player.UserId), inline = true },
-                { name = "Game", value = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name or "Unknown", inline = true },
-                { name = "Place ID", value = tostring(game.PlaceId), inline = true },
-                { name = "Job ID", value = game.JobId ~= "" and game.JobId or "Studio", inline = true },
-            },
+            thumbnail = { url = getAvatarURL(pl.UserId) },
+            fields = fields,
             timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
         }}
     }
 
-    pcall(function()
-        req({
+    local encoded = game:GetService("HttpService"):JSONEncode(body)
+
+    local ok, response = pcall(function()
+        return req({
             Url = WEBHOOK_URL,
             Method = "POST",
             Headers = { ["Content-Type"] = "application/json" },
-            Body = game:GetService("HttpService"):JSONEncode(body)
+            Body = encoded
         })
     end)
+    if not ok then
+        warn("[BBMC] req error:", response)
+    end
 end
 
--- ✅ 1. Игрок зашёл в key-систему
+-- ─── Worker API (heartbeat for !stats in Discord) ──────────────────────────
+local function sendHeartbeat(eventType)
+    if not STATS_API_URL or STATS_API_URL == "" then return end
+    local req = getRequestFunction()
+    if not req then return end
+
+    local pl = game:GetService("Players").LocalPlayer
+    if not pl then return end
+
+    local payload = {
+        event = eventType or "heartbeat",
+        script = SCRIPT_NAME,
+        jobId = game.JobId ~= "" and game.JobId or "Studio",
+        placeId = game.PlaceId,
+        userId = pl.UserId,
+        username = pl.Name,
+        displayName = pl.DisplayName,
+        executor = _executorName .. " " .. _executorVersion,
+        sessionMinutes = getSessionMinutes(),
+        sessionSeconds = getSessionSeconds(),
+        runningScripts = countRunningScripts(),
+        serverPlayers = #Players:GetPlayers(),
+        peakPlayers = updatePeakPlayers(),
+        totalSessions = _G.BBMC_Stats.totalSessions,
+        gameName = getGameName(),
+        timestamp = os.time(),
+    }
+
+    local ok, response = pcall(function()
+        return req({
+            Url = STATS_API_URL .. "/heartbeat",
+            Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = game:GetService("HttpService"):JSONEncode(payload)
+        })
+    end)
+--    print("[BBMC] heartbeat:", eventType, ok, response and response.StatusCode, response and response.Body)
+end
+
+-- ✅ Отправка unload при закрытии игры
+pcall(function()
+    game:BindToClose(function()
+        sendHeartbeat("unload")
+        task.wait(0.5) -- даём запросу уйти
+    end)
+end)
+
+-- ✅ Также при телепорте / смене сервера
+pcall(function()
+    game:GetService("TeleportService").TeleportInitFailed:Connect(function()
+        -- не обязательно, но можно
+    end)
+end)
+
+-- ✅ 1. Script started
 sendWebhook("🟢 Script Started", "Player launched the script.", 0x00FF00)
+sendHeartbeat("start")
+
+-- ✅ 2. Script alive (every 120 sec)
 task.spawn(function()
     while true do
         task.wait(120)
-        local elapsed = math.floor(tick() - _scriptStartTime)
-        local mins = math.floor(elapsed / 60)
+        local mins = getSessionMinutes()
         sendWebhook("🟢 Script Alive", string.format("Player is still using the script. Usage: **%d min**.", mins), 0x00AAFF)
+        sendHeartbeat("alive")
     end
 end)
 
--- ✅ 2. Игрок прошёл key-систему (вызови это из key-системы, когда ключ верный)
+-- ✅ 3. Key verified (called from key-system when key is valid)
 local function onKeySuccess()
     if _webhookSentKey then return end
     _webhookSentKey = true
     sendWebhook("✅ Key Verified", "Player successfully passed the key system.", 0x00AAFF)
 end
 
--- ✅ 3. Время использования (каждые 60 сек, или при выходе)
+-- ✅ 4. Usage time (every 60 sec)
 task.spawn(function()
     while true do
         task.wait(60)
-        local elapsed = math.floor(tick() - _scriptStartTime)
-        local mins = math.floor(elapsed / 60)
-        local secs = elapsed % 60
+        local mins = getSessionMinutes()
+        local secs = getSessionSeconds() % 60
         sendWebhook("⏱️ Usage Time", string.format("Player has been using the script for **%d min %d sec**.", mins, secs), 0xFFAA00)
+        sendHeartbeat("usage")
     end
 end)
+
+-- ✅ 5. Hourly stats (every 3600 sec)
+task.spawn(function()
+    while true do
+        task.wait(60)
+        local now = os.time()
+        if now - _G.BBMC_Stats.lastHourly >= 3600 then
+            _G.BBMC_Stats.lastHourly = now
+            local mins = getSessionMinutes()
+            local secs = getSessionSeconds() % 60
+            local running = countRunningScripts()
+            local peak = updatePeakPlayers()
+            local curPlayers = #Players:GetPlayers()
+            sendWebhook(
+                "⏱️ Hourly Stats",
+                string.format(
+                    "**%s** — session **%d min %d sec** · running scripts: **%d** · server players: **%d / %d** · total sessions: **%d**",
+                    SCRIPT_NAME, mins, secs, running, curPlayers, peak, _G.BBMC_Stats.totalSessions
+                ),
+                0xFFAA00
+            )
+        end
+    end
+end)
+
+-- ✅ 6. Unload (call from "Unload Script" button)
+local function sendUnloadWebhook()
+    local mins = getSessionMinutes()
+    local secs = getSessionSeconds() % 60
+    sendWebhook(
+        "🔴 Script Unloaded",
+        string.format("Player manually unloaded the script. Total usage: **%d min %d sec**.", mins, secs),
+        0xFF0000
+    )
+    sendHeartbeat("unload")
+    _G.BBMC_Stats.sessions[SCRIPT_NAME] = nil
+end
 
 -- ─── 1. Load ReduceUI ──────────────────────────────────────────────────────
 local okLib, Library = pcall(function()
