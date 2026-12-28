@@ -5,7 +5,7 @@
 
 local Config = {
     -- [1] Scripts & Links
-    MainScriptURL = "https://raw.githubusercontent.com/r1lkizz/BBMC-Hub/main/script",
+    MainScriptURL = "https://raw.githubusercontent.com/r1lkizz/BBMC_Lite/refs/heads/main/script",
 
     -- [2] Social Media Settings
     ShowDiscord   = true,
